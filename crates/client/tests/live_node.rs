@@ -38,8 +38,8 @@ async fn local_admin_reads_reviewed_node_contract() {
 }
 
 #[tokio::test]
-#[ignore = "future T333.40 contract: requires a reviewed taskPanics node and COMMONS_CLIENT_LIVE_DATA_DIR"]
-async fn local_metrics_reads_future_task_panics() {
+#[ignore = "required current-node gate: needs COMMONS_CLIENT_LIVE_DATA_DIR and a reviewed T333.40 node"]
+async fn local_metrics_reads_required_task_panics() {
     let data_dir = std::env::var_os("COMMONS_CLIENT_LIVE_DATA_DIR")
         .expect("COMMONS_CLIENT_LIVE_DATA_DIR must name the live node data directory");
     let metrics = local_admin_call(
