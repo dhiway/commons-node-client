@@ -49,11 +49,37 @@ cargo clippy --all-targets --features commons-profile -- -D warnings
 cargo test --workspace --all-targets --no-fail-fast --features commons-profile
 ```
 
-The three tests in `crates/client/tests/live_node.rs` are ignored by default.
+The three probes in `crates/client/tests/live_node.rs` are ignored by default.
 Run them explicitly on an authorized live-test host with the final reviewed
 node running. Missing configuration is a failure once a probe is selected.
 Record the node commit, client commit, node binary digest, node identity,
 commands, test counts, and results with the gate receipt.
+
+### Existing AWS builder entry
+
+The additional ignored `commons-profile` test
+`fixture_runs_local_and_control_probes` uses `COMMONS_APP_CMN_BIN`, which the
+existing builder supplies when given `--node-repo`,
+`--node-commit 3dcb9f535199bb102e7e9ce4b3d4b1e2ac2e93e5`, and `--node-bin cmn`.
+Select it with this cargo command through the builder's existing `--cargo`
+interface (the coordinator allocates and launches the builder):
+
+```sh
+cargo test --features commons-profile --test live_node -- \
+  --ignored --exact fixture_runs_local_and_control_probes --nocapture
+```
+
+The entry invokes Python with `current_exe()` as the probe binary and a new
+output directory. Missing `COMMONS_APP_CMN_BIN`, Python or a usable binary
+fails explicitly. The Python runner selects only the three named leaf
+probes, so the parent test cannot recurse. Captured cargo output contains
+each child's raw test result and the full JSON receipt; require three
+one-test passing child results as well as the passing parent result.
+For archived builder sources, the receipt records the builder's commit
+prefix and binary hashes; the enclosing builder manifest supplies the full
+client SHA because an archive contains no `.git`. Keep both receipts.
+Default/profile ordinary test runs still skip the live probes and this
+parent entry, and do not qualify live behavior.
 
 ### Disposable local and control fixture
 

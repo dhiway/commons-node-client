@@ -74,10 +74,16 @@ def main():
     if any(f"{name}: test" not in listed.splitlines() for name in PROBES):
         parser.error("probe binary must contain all three ignored tests; build with commons-profile")
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    source = Path(__file__).resolve().parent.parent
+    client_commit = None
+    if (source / ".git").exists():
+        client_commit = run(["git", "rev-parse", "HEAD"], cwd=source, capture_output=True, text=True).stdout.strip()
     receipt = {
         "node_commit": NODE_COMMIT,
         "node_version": version,
-        "client_commit": run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
+        "client_commit": client_commit,
+        "builder_commit_prefix": os.environ.get("SUBSTRATE_CLI_GIT_COMMIT_HASH"),
+        "client_commit_source": "git HEAD" if client_commit else "exact commit in enclosing builder manifest (archive has no .git)",
         "node_sha256": digest(cmn),
         "probe_sha256": digest(probe),
         "route": "explicit loopback control address; Commons client profile retained",
@@ -133,6 +139,9 @@ def main():
                             invocation = [str(probe), "--ignored", "--exact", name]
                             result = subprocess.run(invocation, env=environment, capture_output=True, text=True, timeout=120)
                             (args.out / f"{name}.log").write_text(result.stdout + result.stderr)
+                            print(f"Child probe: {name}", flush=True)
+                            print(result.stdout, end="", flush=True)
+                            print(result.stderr, end="", flush=True)
                             passed = result.returncode == 0 and re.search(r"test result: ok\. 1 passed; 0 failed; 0 ignored;", result.stdout) is not None
                             receipt["probes"].append({"command": invocation, "exit": result.returncode, "passed": passed})
                             if not passed:
@@ -149,6 +158,7 @@ def main():
     finally:
         (args.out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         print(f"Live gate receipt: {args.out / 'receipt.json'}")
+        print(json.dumps(receipt, indent=2), flush=True)
 
 
 if __name__ == "__main__":
