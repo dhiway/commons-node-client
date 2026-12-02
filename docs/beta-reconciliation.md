@@ -57,29 +57,42 @@ commands, test counts, and results with the gate receipt.
 
 ### Existing AWS builder entry
 
-The additional ignored `commons-profile` test
-`fixture_runs_local_and_control_probes` uses `COMMONS_APP_CMN_BIN`, which the
+The separate `live_fixture` integration target contains one ignored
+`commons-profile` test, `fixture_runs_local_and_control_probes`. It uses
+`COMMONS_APP_CMN_BIN`, which the
 existing builder supplies when given `--node-repo`,
 `--node-commit 3dcb9f535199bb102e7e9ce4b3d4b1e2ac2e93e5`, and `--node-bin cmn`.
 Select it with this cargo command through the builder's existing `--cargo`
 interface (the coordinator allocates and launches the builder):
 
 ```sh
-cargo test --features commons-profile --test live_node -- \
-  --ignored --exact fixture_runs_local_and_control_probes --nocapture
+cargo test -p commons-node-client --features commons-profile --test live_fixture -j 4 -- \
+  --include-ignored --nocapture
 ```
 
-The entry invokes Python with `current_exe()` as the probe binary and a new
-output directory. Missing `COMMONS_APP_CMN_BIN`, Python or a usable binary
-fails explicitly. The Python runner selects only the three named leaf
-probes, so the parent test cannot recurse. Captured cargo output contains
-each child's raw test result and the full JSON receipt; require three
-one-test passing child results as well as the passing parent result.
+The entry builds only `live_node` using the Cargo executable that compiled
+the parent: `test --locked --offline --package commons-node-client --features
+commons-profile --test live_node --no-run --message-format=json -j 4`.
+It selects the unique test executable from Cargo's `compiler-artifact` JSON,
+then invokes Python with that executable and a new output directory.
+Missing `COMMONS_APP_CMN_BIN`, Python, Cargo or a usable binary fails explicitly.
+The child target contains the three leaf probes and two ordinary regressions;
+it contains no fixture runner, so the parent cannot recurse.
+Python runs the entire child once with `--include-ignored --nocapture
+--test-threads=1` and emits its complete, unchanged stdout/stderr and JSON receipt.
+Require all three named leaf results to pass, the child's five-test passing
+summary, and the parent's one-test passing summary, with zero failures,
+ignored tests or filtered tests in both summaries. No output is rewritten
+to satisfy the builder's checks.
 For archived builder sources, the receipt records the builder's commit
 prefix and binary hashes; the enclosing builder manifest supplies the full
 client SHA because an archive contains no `.git`. Keep both receipts.
 Default/profile ordinary test runs still skip the live probes and this
 parent entry, and do not qualify live behavior.
+Run those ordinary suites in a separate builder run without node-binary
+arguments. The node-binary builder run must target only `live_fixture` as
+above; name filters and ordinary suites with ignored live tests cannot
+qualify its strict execution gate.
 
 ### Disposable local and control fixture
 
@@ -128,8 +141,9 @@ custody with registration and findability disabled, disables node discovery
 and relays, and binds a free loopback UDP port. It starts only that node in
 the foreground, waits for local `admin_nodeInfo`, generates a temporary
 Ed25519 key with OpenSSL, writes its 32-byte seed with mode 0600, and enrolls
-its public key using `cmn admins add`. It executes all three probes with
-`--ignored --exact`, rejects zero selected tests or any failure, and records
+its public key using `cmn admins add`. It executes the entire `live_node`
+target with `--include-ignored`, verifies each required probe passed and
+rejects ignored or filtered tests, zero selected tests or any failure. It records
 commands, test results, node identity and binary SHA-256 digests. It stops
 its own child and deletes temporary keys and node state on success or error;
 logs and `receipt.json` remain under the output directory. Use a clean shell
@@ -193,6 +207,11 @@ The control probe uses the compiled Commons profile, the final node's
 endpoint id, and a test admin key enrolled by the node's operator. Its key
 file contains exactly 32 raw secret bytes; keep it private and outside the
 repository and reports. A node keystore is not this file format.
+The local RPC emits the node id as Origin z-base-32. The control probe uses
+`origin::id::parse_endpoint`, accepting that form as well as hex and RFC 4648
+base32. The ordinary `local_node_id_z32_is_accepted_by_control_probe` regression
+uses a real endpoint key, round-trips its local wire encoding and hex encoding,
+and rejects malformed input.
 
 ```sh
 COMMONS_CLIENT_LIVE_NODE_ID=NODE_ENDPOINT_ID \
@@ -211,4 +230,7 @@ unit and mock socket gates there. The disposable direct fixture requires an
 allocated host with the prebuilt node and permission to start that fixture;
 the external control probe additionally requires Commons network access.
 No ignored probe counts as passed in a normal `cargo test` run. A passing
-receipt must show one executed, passing test for each of the three probes.
+fixture receipt must identify all three executed, passing probes inside a
+complete child target with zero ignored or filtered tests. The individual
+manual commands above are diagnostic only; their filtered summaries do not
+satisfy the AWS node-binary gate.

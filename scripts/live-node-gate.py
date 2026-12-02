@@ -135,17 +135,19 @@ def main():
                         receipt["node_id"] = info["nodeId"]
                         receipt["control_address"] = address
                         environment = dict(os.environ, COMMONS_CLIENT_LIVE_DATA_DIR=str(data_dir), COMMONS_CLIENT_LIVE_NODE_ID=info["nodeId"], COMMONS_CLIENT_LIVE_ADMIN_KEY_FILE=str(key_file), COMMONS_CLIENT_LIVE_NODE_ADDR=address)
+                        invocation = [str(probe), "--include-ignored", "--nocapture", "--test-threads=1"]
+                        result = subprocess.run(invocation, env=environment, capture_output=True, text=True, timeout=180)
+                        (args.out / "live_node.log").write_text(result.stdout + result.stderr)
+                        print("Child target: live_node", flush=True)
+                        print(result.stdout, end="", flush=True)
+                        print(result.stderr, end="", flush=True)
                         for name in PROBES:
-                            invocation = [str(probe), "--ignored", "--exact", name]
-                            result = subprocess.run(invocation, env=environment, capture_output=True, text=True, timeout=120)
-                            (args.out / f"{name}.log").write_text(result.stdout + result.stderr)
-                            print(f"Child probe: {name}", flush=True)
-                            print(result.stdout, end="", flush=True)
-                            print(result.stderr, end="", flush=True)
-                            passed = result.returncode == 0 and re.search(r"test result: ok\. 1 passed; 0 failed; 0 ignored;", result.stdout) is not None
-                            receipt["probes"].append({"command": invocation, "exit": result.returncode, "passed": passed})
-                            if not passed:
-                                raise RuntimeError(f"{name} did not execute exactly one passing test")
+                            passed = re.search(rf"^test {re.escape(name)} \.\.\. ok$", result.stdout, re.MULTILINE) is not None
+                            receipt["probes"].append({"name": name, "passed": passed})
+                        summary = re.search(r"^test result: ok\. ([0-9]+) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;", result.stdout, re.MULTILINE)
+                        receipt["child"] = {"command": invocation, "exit": result.returncode, "summary": summary.group(0) if summary else None}
+                        if result.returncode != 0 or summary is None or int(summary.group(1)) < len(PROBES) or not all(item["passed"] for item in receipt["probes"]):
+                            raise RuntimeError("live_node must pass every required probe and the whole target with zero ignored or filtered tests")
                         receipt["passed"] = True
                     finally:
                         if node.poll() is None:
