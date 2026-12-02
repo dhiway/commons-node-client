@@ -3,7 +3,18 @@
 use commons_node_client::{AdminNodeInfo, local::local_admin_call};
 use serde_json::{Value, json};
 
-fn check_node_info(payload: Value) {
+fn check_local_node_info(payload: &Value) {
+    for field in ["nodeId", "authorId", "ticket"] {
+        assert!(
+            payload[field]
+                .as_str()
+                .is_some_and(|value| !value.is_empty()),
+            "local admin_nodeInfo requires a non-empty {field}"
+        );
+    }
+}
+
+fn check_control_node_info(payload: Value) {
     assert!(payload["grantTicketDirectAddresses"].is_boolean());
     let expected = payload["grantTicketDirectAddresses"].as_bool().unwrap();
     let info: AdminNodeInfo = serde_json::from_value(payload).unwrap();
@@ -12,14 +23,42 @@ fn check_node_info(payload: Value) {
     assert!(!info.version.is_empty());
 }
 
+#[test]
+fn node_info_contracts_remain_transport_specific() {
+    let local = json!({"nodeId": "node", "authorId": "author", "ticket": "endpoint-ticket"});
+    check_local_node_info(&local);
+    assert!(serde_json::from_value::<AdminNodeInfo>(local.clone()).is_err());
+    for field in ["nodeId", "authorId", "ticket"] {
+        for invalid in [Value::Null, json!(""), json!(1)] {
+            let mut malformed = local.clone();
+            malformed[field] = invalid;
+            assert!(std::panic::catch_unwind(|| check_local_node_info(&malformed)).is_err());
+        }
+    }
+    let control = json!({
+        "nodeId": "node", "version": "beta", "startedAt": 1,
+        "bootId": "boot", "mode": "offline", "health": "ready",
+        "relayConnected": false, "detail": [], "homeRelay": null,
+        "directAddresses": [], "peers": 0, "connections": 0,
+        "storage": {
+            "availableBytes": null, "reserveBytes": 0,
+            "belowReserve": false, "metricsHistoryBytes": null
+        },
+        "owner": null, "admits": "open", "hosting": "anyone",
+        "grantTicketDirectAddresses": true
+    });
+    check_control_node_info(control.clone());
+    assert!(std::panic::catch_unwind(|| check_local_node_info(&control)).is_err());
+}
+
 #[tokio::test]
 #[ignore = "requires COMMONS_CLIENT_LIVE_DATA_DIR and a running same-UID reviewed node"]
 async fn local_admin_reads_reviewed_node_contract() {
     let data_dir = std::env::var_os("COMMONS_CLIENT_LIVE_DATA_DIR")
         .expect("COMMONS_CLIENT_LIVE_DATA_DIR must name the live node data directory");
     let data_dir = std::path::Path::new(&data_dir);
-    check_node_info(
-        local_admin_call(data_dir, "admin_nodeInfo", json!([]))
+    check_local_node_info(
+        &local_admin_call(data_dir, "admin_nodeInfo", json!([]))
             .await
             .unwrap(),
     );
@@ -71,6 +110,16 @@ async fn control_reads_reviewed_node_contract() {
         .try_into()
         .unwrap_or_else(|_| panic!("the test admin key file must contain exactly 32 raw bytes"));
     let key = iroh::SecretKey::from_bytes(&key_bytes);
+    let mut node_addr = iroh::EndpointAddr::new(node_id);
+    if let Some(address) = std::env::var_os("COMMONS_CLIENT_LIVE_NODE_ADDR") {
+        node_addr = node_addr.with_ip_addr(
+            address
+                .to_str()
+                .expect("COMMONS_CLIENT_LIVE_NODE_ADDR must be UTF-8")
+                .parse()
+                .expect("COMMONS_CLIENT_LIVE_NODE_ADDR must be an IP:port socket address"),
+        );
+    }
     let endpoint = profile::builder()
         .unwrap()
         .secret_key(key.clone())
@@ -80,7 +129,7 @@ async fn control_reads_reviewed_node_contract() {
     let result = tokio::time::timeout(std::time::Duration::from_secs(60), async {
         let client = ControlClient::connect(
             &endpoint,
-            iroh::EndpointAddr::new(node_id),
+            node_addr,
             &key,
             &[OP_ADMIN_NODE_INFO, OP_ADMIN_PLUGINS_LIST],
         )
@@ -93,6 +142,6 @@ async fn control_reads_reviewed_node_contract() {
     .await;
     endpoint.close().await;
     let (info, plugins) = result.expect("live control calls timed out").unwrap();
-    check_node_info(info);
+    check_control_node_info(info);
     assert!(plugins["plugins"].is_array());
 }

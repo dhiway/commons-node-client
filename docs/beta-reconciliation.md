@@ -43,10 +43,10 @@ they do not prove live compatibility. Run these on the committed revision:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --all-targets --no-fail-fast
 python3 scripts/check-transport-pins.py Cargo.lock
 cargo clippy --all-targets --features commons-profile -- -D warnings
-cargo test --workspace --features commons-profile
+cargo test --workspace --all-targets --no-fail-fast --features commons-profile
 ```
 
 The three tests in `crates/client/tests/live_node.rs` are ignored by default.
@@ -55,24 +55,107 @@ node running. Missing configuration is a failure once a probe is selected.
 Record the node commit, client commit, node binary digest, node identity,
 commands, test counts, and results with the gate receipt.
 
-Run the local probe as the node's Unix user, using its actual data directory:
+### Disposable local and control fixture
+
+Run this recipe on an allocated test host, from the clean reviewed client
+checkout, with stock Cargo **and rustc 1.99.0**, Python 3 and OpenSSL supporting
+Ed25519. Install the prebuilt `cmn` from node commit
+`3dcb9f535199bb102e7e9ce4b3d4b1e2ac2e93e5` on `PATH` first; the runner rejects
+any other source commit in `cmn --version`. Preserve that binary's build
+receipt too: a version string is not independent build provenance. These
+commands are prepared for the gate host, not permission to build on a cold
+Mac or launch an AWS builder.
+
+Build the test binary as the developer, then run it directly. The disposable
+node and probe run as that same UID, so a service account needs no toolchain
+or Cargo cache. The JSON build output selects the executable without guessing
+its hash suffix:
+
+```sh
+export CARGO_BUILD_JOBS=4
+CMN_BIN="$(command -v cmn)"
+test -x "$CMN_BIN"
+GATE_LOGS="$(mktemp -d /tmp/t320-110-live.XXXXXX)"
+git rev-parse HEAD > "$GATE_LOGS/client-commit.txt"
+cargo test --locked --workspace --features commons-profile \
+  --test live_node --no-run --message-format=json > "$GATE_LOGS/build.jsonl"
+PROBE_BIN="$(python3 - "$GATE_LOGS/build.jsonl" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as source:
+    messages = [json.loads(line) for line in source if line.strip()]
+executables = [message['executable'] for message in messages
+               if message.get('reason') == 'compiler-artifact'
+               and message['target']['name'] == 'live_node'
+               and 'commons-profile' in message.get('features', [])
+               and message.get('executable')]
+assert len(executables) == 1, executables
+print(executables[0])
+PY
+)"
+python3 scripts/live-node-gate.py --cmn "$CMN_BIN" \
+  --probe-bin "$PROBE_BIN" --out "$GATE_LOGS/live"
+```
+
+The runner creates a private temporary data directory, initializes file
+custody with registration and findability disabled, disables node discovery
+and relays, and binds a free loopback UDP port. It starts only that node in
+the foreground, waits for local `admin_nodeInfo`, generates a temporary
+Ed25519 key with OpenSSL, writes its 32-byte seed with mode 0600, and enrolls
+its public key using `cmn admins add`. It executes all three probes with
+`--ignored --exact`, rejects zero selected tests or any failure, and records
+commands, test results, node identity and binary SHA-256 digests. It stops
+its own child and deletes temporary keys and node state on success or error;
+logs and `receipt.json` remain under the output directory. Use a clean shell
+without node configuration environment overrides.
+
+The control probe still uses the compiled Commons client profile. The
+fixture supplies `COMMONS_CLIENT_LIVE_NODE_ADDR=127.0.0.1:PORT` as an explicit
+iroh peer address, so signed control traffic reaches this isolated node
+without a published discovery record. This qualifies direct control/1
+compatibility, not relay routing or signed address lookup. No alternate
+relay, lookup provider, or server dependency is introduced. The profile may
+attempt its configured external network connections; execute on an authorized
+host. A separate external run without this address is needed to qualify
+discovery by endpoint id alone.
+
+### Existing-node probes
+
+For an existing node, build the test executable as above and run the local
+probes as the node's Unix user, using its actual data directory. If that is
+a service account, copy the executable to an approved readable/executable
+location and use the operator's normal user-switch mechanism; do not run
+Cargo as the service account.
 
 ```sh
 COMMONS_CLIENT_LIVE_DATA_DIR=/path/to/node-data \
-  cargo test --locked -p commons-node-client --test live_node \
-  local_admin_reads_reviewed_node_contract -- --ignored --exact
+  "$PROBE_BIN" --ignored --exact local_admin_reads_reviewed_node_contract
 ```
 
-This reads `admin_nodeInfo`, `plugin_listInstalled`, and
-`admin_metricsReport`, including its per-protocol handler panic counts.
+This reads local `admin_nodeInfo` as `{nodeId, authorId, ticket}` with three
+non-empty strings. It does not deserialize the control/1 `AdminNodeInfo`
+type. It also reads `plugin_listInstalled`'s `plugins` array and
+`admin_metricsReport`'s signed integer gauges and unsigned per-protocol
+handler panic counts.
 It does not mutate node state or generate a panic.
+
+These assertions were checked against exact node `3dcb9f5`:
+`crates/rpc/src/admin.rs` (`node_info`),
+`crates/rpc/src/methods/admin.rs` (local method routing),
+`crates/rpc/src/methods/plugins.rs` and
+`crates/node/src/commons/plugin_install.rs` (`installed_plugins_wire`), and
+`crates/node/src/metrics.rs` (`NodeMetricsReport`, `HANDLER_PROTOCOLS`,
+`PANICKING_TASKS`). `[]` is accepted by both admin reads; `[{}]` supplies the
+plugin list's one optional map. The ordinary regression
+`node_info_contracts_remain_transport_specific` accepts the real local shape,
+rejects missing/empty/non-string local values, accepts the separate control
+shape, and rejects using that control shape as local node info.
 
 The published T333.40 node also requires this separate metrics gate:
 
 ```sh
 COMMONS_CLIENT_LIVE_DATA_DIR=/path/to/node-data \
-  cargo test --locked -p commons-node-client --test live_node \
-  local_metrics_reads_required_task_panics -- --ignored --exact
+  "$PROBE_BIN" --ignored --exact local_metrics_reads_required_task_panics
 ```
 
 That probe requires unsigned `taskPanics` counts
@@ -88,8 +171,7 @@ repository and reports. A node keystore is not this file format.
 ```sh
 COMMONS_CLIENT_LIVE_NODE_ID=NODE_ENDPOINT_ID \
 COMMONS_CLIENT_LIVE_ADMIN_KEY_FILE=/private/path/test-admin-key \
-  cargo test --locked -p commons-node-client --features commons-profile \
-  --test live_node control_reads_reviewed_node_contract -- --ignored --exact
+  "$PROBE_BIN" --ignored --exact control_reads_reviewed_node_contract
 ```
 
 This opens a signed admin session for node info and plugin listing, verifies
@@ -99,6 +181,8 @@ enforcement still need the node's own tests or a separately authorized
 disposable-node scenario. A successful read does not prove those mutations.
 
 The isolated AWS builder permits only loopback network traffic. Run normal
-unit and mock socket gates there; the external control probe needs the
-authorized live-test host. No ignored probe counts as passed in a normal
-`cargo test` run.
+unit and mock socket gates there. The disposable direct fixture requires an
+allocated host with the prebuilt node and permission to start that fixture;
+the external control probe additionally requires Commons network access.
+No ignored probe counts as passed in a normal `cargo test` run. A passing
+receipt must show one executed, passing test for each of the three probes.
