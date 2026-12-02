@@ -292,6 +292,25 @@ pub const OP_ADMIN_DATASETS_SUBSCRIBE_APPROVE: &str = op!("admin.datasets.subscr
 /// the node's quarter of its mailbox share has room.
 pub const OP_ADMIN_DATASETS_SUBSCRIBE_DECLINE: &str = op!("admin.datasets.subscribe.decline");
 
+/// The plugin documents this node installs from another publisher (T320.49;
+/// owner ruling 2026-11-26, decision 4): each followed as a reader so a
+/// dataset here can bind one of its releases. `{}`; answers
+/// `{"plugins": [{namespace, title, current, owners, installedBy,
+/// installedAtMs}]}`.
+pub const OP_ADMIN_PLUGINS_LIST: &str = op!("admin.plugins.list");
+/// Install a plugin document (`{"address": <origin ticket>}`): the node
+/// follows it with a Read capability whatever the ticket grants, waits for
+/// its card to say kind plugin and otherwise lets the replica go. Answers
+/// `{"namespace", "changed"}`; one installed already answers `changed:
+/// false`. A store the node holds for another reason is refused
+/// [`REFUSAL_ADMIN_INVALID_PARAMS`].
+pub const OP_ADMIN_PLUGINS_INSTALL: &str = op!("admin.plugins.install");
+/// Remove an installed plugin document (`{"namespace"}`), refused
+/// [`REFUSAL_ADMIN_PLUGIN_BOUND`] while a store on the node binds it and
+/// [`REFUSAL_ADMIN_NOT_FOUND`] when it is not installed. Answers
+/// `{"namespace"}`.
+pub const OP_ADMIN_PLUGINS_REMOVE: &str = op!("admin.plugins.remove");
+
 /// A stream of [`AdminEvent`] frames, each naming an area that changed and
 /// carrying no data. Sent as [`ControlRequest::Subscribe`] with this
 /// operation and `{}`; its own operation, not a family of [`OP_SUBSCRIBE`].
@@ -316,6 +335,7 @@ pub const ADMIN_READ_OPERATIONS: &[&str] = &[
     OP_ADMIN_METRICS_HISTORY,
     OP_ADMIN_ACTIVITY_LIST,
     OP_ADMIN_REQUESTS_LIST,
+    OP_ADMIN_PLUGINS_LIST,
 ];
 /// The admin changes. Each is applied once (a retry with the same session
 /// sequence gets the first answer), logged with its actor, and rate-limited
@@ -343,6 +363,8 @@ pub const ADMIN_CHANGE_OPERATIONS: &[&str] = &[
     OP_ADMIN_DATASETS_RESTORE,
     OP_ADMIN_DATASETS_SUBSCRIBE_APPROVE,
     OP_ADMIN_DATASETS_SUBSCRIBE_DECLINE,
+    OP_ADMIN_PLUGINS_INSTALL,
+    OP_ADMIN_PLUGINS_REMOVE,
 ];
 /// The admin streams.
 pub const ADMIN_STREAM_OPERATIONS: &[&str] = &[OP_ADMIN_EVENTS, OP_ADMIN_METRICS_STREAM];
@@ -385,6 +407,9 @@ pub const ADMIN_OPERATIONS: &[&str] = &[
     OP_ADMIN_DATASETS_RESTORE,
     OP_ADMIN_DATASETS_SUBSCRIBE_APPROVE,
     OP_ADMIN_DATASETS_SUBSCRIBE_DECLINE,
+    OP_ADMIN_PLUGINS_LIST,
+    OP_ADMIN_PLUGINS_INSTALL,
+    OP_ADMIN_PLUGINS_REMOVE,
     OP_ADMIN_EVENTS,
     OP_ADMIN_METRICS_STREAM,
 ];
@@ -480,6 +505,10 @@ pub const REFUSAL_ADMIN_UNCONFIRMED: &str = "unconfirmed";
 /// A Write peer was asked for without `confirmOutsideWriters` (not
 /// retryable); the message names the consequences.
 pub const REFUSAL_ADMIN_OUTSIDE_WRITERS_UNCONFIRMED: &str = "outside_writers_unconfirmed";
+/// A plugin document is not removed while a store on the node binds one of
+/// its releases; the message names the stores (not retryable until the
+/// binding is cleared).
+pub const REFUSAL_ADMIN_PLUGIN_BOUND: &str = "plugin_bound";
 /// No HTTP door is connected to the node: nothing was forwarded (retryable).
 pub const REFUSAL_ADMIN_HTTP_ABSENT: &str = "http_absent";
 /// The request reached the HTTP door but its answer did not come back: send
@@ -521,9 +550,19 @@ pub struct AdminNodeInfo {
     /// Connections open now.
     pub connections: u64,
     pub storage: AdminStorage,
+    /// Whether the Read ticket in the node's subscribe grant notices carries
+    /// its direct addresses beside its relay
+    /// (`membership.grant_ticket_direct_addresses`). A node from before the
+    /// option always carried them, so its absence reads as true.
+    #[serde(default = "carries_direct_addresses")]
+    pub grant_ticket_direct_addresses: bool,
     /// Its owner, whom it admits and whom it hosts for.
     #[serde(flatten)]
     pub about: NodeAbout,
+}
+
+fn carries_direct_addresses() -> bool {
+    true
 }
 
 /// The node's disk, as [`AdminNodeInfo`] gives it.
@@ -1495,6 +1534,57 @@ pub async fn read_item(recv: &mut RecvStream) -> anyhow::Result<Option<Vec<u8>>>
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn admin_node_info_preserves_grant_ticket_address_policy() {
+        let mut payload = json!({
+            "nodeId": "node", "version": "beta", "startedAt": 1,
+            "bootId": "boot", "mode": "relay", "health": "ready",
+            "relayConnected": true, "detail": [], "homeRelay": null,
+            "directAddresses": [], "peers": 0, "connections": 0,
+            "storage": {
+                "availableBytes": null, "reserveBytes": 0,
+                "belowReserve": false, "metricsHistoryBytes": null
+            },
+            "owner": null, "admits": "open", "hosting": "anyone"
+        });
+        let absent: AdminNodeInfo = serde_json::from_value(payload.clone()).unwrap();
+        assert!(absent.grant_ticket_direct_addresses);
+        for enabled in [false, true] {
+            payload["grantTicketDirectAddresses"] = json!(enabled);
+            let info: AdminNodeInfo = serde_json::from_value(payload.clone()).unwrap();
+            assert_eq!(info.grant_ticket_direct_addresses, enabled);
+            assert_eq!(serde_json::to_value(info).unwrap(), payload);
+        }
+        for invalid in [json!(null), json!("false"), json!(0)] {
+            payload["grantTicketDirectAddresses"] = invalid;
+            assert!(serde_json::from_value::<AdminNodeInfo>(payload.clone()).is_err());
+        }
+    }
+
+    #[test]
+    fn plugin_operations_require_the_correct_admin_capabilities() {
+        for (operation, suffix, changes_state) in [
+            (OP_ADMIN_PLUGINS_LIST, "list", false),
+            (OP_ADMIN_PLUGINS_INSTALL, "install", true),
+            (OP_ADMIN_PLUGINS_REMOVE, "remove", true),
+        ] {
+            assert_eq!(operation, format!("commons-node/admin.plugins.{suffix}"));
+            assert!(is_admin_operation(operation));
+            assert!(ADMIN_OPERATIONS.contains(&operation));
+            assert_eq!(ADMIN_CHANGE_OPERATIONS.contains(&operation), changes_state);
+            assert_eq!(ADMIN_READ_OPERATIONS.contains(&operation), !changes_state);
+            for excluded in [
+                MEMBER_OPERATIONS,
+                ADMISSION_OPERATIONS,
+                KEY_REQUEST_OPERATIONS,
+                ADMIN_KEY_OPERATIONS,
+                ADMIN_STREAM_OPERATIONS,
+            ] {
+                assert!(!excluded.contains(&operation));
+            }
+        }
+    }
 
     /// Review t311-verify-node-3 A5: the three values round-trip; one this
     /// client does not know reads as hosting for no one, and the node status

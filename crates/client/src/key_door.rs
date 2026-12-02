@@ -63,6 +63,12 @@ pub const KEY_REFUSAL_OUTCOME_UNKNOWN: &str = "outcome_unknown";
 /// sweep revokes one past its deadline or a requester collects one; the node
 /// puts the request back to waiting, as when the door is absent.
 pub const KEY_REFUSAL_UNCOLLECTED_FULL: &str = "uncollected_full";
+/// A create, rotate or approval came while the door holds as many live keys
+/// made through it (by any admin, or by approving a request) as its
+/// configuration allows: nothing was made or recorded. Retryable, with the
+/// same request id, once one of those keys is revoked or expires; the node
+/// puts an approval back to waiting, as for [`KEY_REFUSAL_UNCOLLECTED_FULL`].
+pub const KEY_REFUSAL_KEY_TABLE_FULL: &str = "key_table_full";
 
 /// Who made a key and how. `by` is `"local"` (the operator on the node) or
 /// the admin's endpoint id, z-base-32; a key written before this record

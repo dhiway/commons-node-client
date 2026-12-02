@@ -29,7 +29,7 @@ http-body-util = "0.1.5"
 hyper = { version = "1.12", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 iroh = { version = "1.5", features = ["default"] }
-origin-protocol = { git = "https://github.com/dhiway/origin-protocol", rev = "5508eb19f905bf198e4d2602793d853487a7b375" }
+origin-protocol = { git = "https://github.com/dhiway/origin-protocol", rev = "2e8b574b1215036cfc12e2273fcdf951e6091356" }
 postcard = { version = "1.1.3", features = ["use-std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -50,10 +50,10 @@ zeroize = { opt-level = 3 }
 # scripts/check-transport-pins.py fails a consumer whose root table has drifted.
 [patch.crates-io]
 iroh-blobs = { git = "https://github.com/dhiway/iroh-blobs", rev = "39ec1d2a226c2e6682756e498276b989cf6269d1" }
-iroh = { git = "https://github.com/dhiway/iroh", rev = "53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0" }
-iroh-base = { git = "https://github.com/dhiway/iroh", rev = "53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0" }
-iroh-dns = { git = "https://github.com/dhiway/iroh", rev = "53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0" }
-iroh-relay = { git = "https://github.com/dhiway/iroh", rev = "53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0" }
-noq = { git = "https://github.com/dhiway/noq", rev = "a651c1353017ab6643ea65880ce390fcd2df547d" }
-noq-proto = { git = "https://github.com/dhiway/noq", rev = "a651c1353017ab6643ea65880ce390fcd2df547d" }
-noq-udp = { git = "https://github.com/dhiway/noq", rev = "a651c1353017ab6643ea65880ce390fcd2df547d" }
+iroh = { git = "https://github.com/dhiway/iroh", rev = "c14b9b948e37d4fcc94955901ace9971ef14ed2f" }
+iroh-base = { git = "https://github.com/dhiway/iroh", rev = "c14b9b948e37d4fcc94955901ace9971ef14ed2f" }
+iroh-dns = { git = "https://github.com/dhiway/iroh", rev = "c14b9b948e37d4fcc94955901ace9971ef14ed2f" }
+iroh-relay = { git = "https://github.com/dhiway/iroh", rev = "c14b9b948e37d4fcc94955901ace9971ef14ed2f" }
+noq = { git = "https://github.com/dhiway/noq", rev = "95f5b865476841202c8b6e4daff09271a3afefd7" }
+noq-proto = { git = "https://github.com/dhiway/noq", rev = "95f5b865476841202c8b6e4daff09271a3afefd7" }
+noq-udp = { git = "https://github.com/dhiway/noq", rev = "95f5b865476841202c8b6e4daff09271a3afefd7" }

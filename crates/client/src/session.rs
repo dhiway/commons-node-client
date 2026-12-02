@@ -477,6 +477,34 @@ mod tests {
         (request, response)
     }
 
+    #[test]
+    fn verify_response_preserves_plugin_and_key_capacity_refusals() {
+        let node = SecretKey::generate();
+        for (code, retryable) in [
+            (crate::REFUSAL_ADMIN_PLUGIN_BOUND, false),
+            (crate::key_door::KEY_REFUSAL_KEY_TABLE_FULL, true),
+        ] {
+            let (request, mut response) = answered(&node, br#"{"message":"refused"}"#);
+            response.status = ResponseStatus::Error {
+                code: code.into(),
+                retryable,
+            };
+            auth_wire::sign(&mut response, &node).unwrap();
+            match verify_response(&response, &request, &node.public()) {
+                Err(ClientError::Refused {
+                    code: actual_code,
+                    retryable: actual_retryable,
+                    payload,
+                }) => {
+                    assert_eq!(actual_code, code);
+                    assert_eq!(actual_retryable, retryable);
+                    assert_eq!(payload, json!({"message": "refused"}));
+                }
+                result => panic!("expected the signed refusal, got {result:?}"),
+            }
+        }
+    }
+
     /// The node answers JSON under RESPONSE_CODEC; a signed success whose
     /// payload is not JSON is an invalid answer, not a null result.
     #[test]

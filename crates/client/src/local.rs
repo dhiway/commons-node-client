@@ -284,6 +284,29 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn metrics_report_preserves_task_and_handler_panic_counts() {
+        let dir = DataDir::new();
+        let report = serde_json::json!({
+            "nodeHealth": 1,
+            "relayConnected": 1,
+            "handlerPanics": {"blobs": 0, "docs": 1, "membership": 0, "control": 2},
+            "taskPanics": {"store_lifecycle": 3, "services": 4}
+        });
+        let seen = serve_once(
+            bind_admin(&dir.0, 0o700),
+            serde_json::json!({"jsonrpc":"2.0","id":1,"result":report}),
+        );
+        let result = local_admin_call(&dir.0, "admin_metricsReport", serde_json::json!([]))
+            .await
+            .unwrap();
+        assert_eq!(result, report);
+        assert_eq!(
+            seen.recv().unwrap().body,
+            serde_json::json!({"jsonrpc":"2.0","id":1,"method":"admin_metricsReport","params":[]})
+        );
+    }
+
     /// A JSON-RPC `error` object is returned as an error carrying its message.
     #[tokio::test]
     async fn error_answer_surfaces_its_message() {

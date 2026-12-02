@@ -2724,7 +2724,7 @@ checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
 [[package]]
 name = "iroh"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/iroh?rev=53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0#53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0"
+source = "git+https://github.com/dhiway/iroh?rev=c14b9b948e37d4fcc94955901ace9971ef14ed2f#c14b9b948e37d4fcc94955901ace9971ef14ed2f"
 dependencies = [
  "backon",
  "blake3",
@@ -2773,7 +2773,7 @@ dependencies = [
 [[package]]
 name = "iroh-base"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/iroh?rev=53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0#53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0"
+source = "git+https://github.com/dhiway/iroh?rev=c14b9b948e37d4fcc94955901ace9971ef14ed2f#c14b9b948e37d4fcc94955901ace9971ef14ed2f"
 dependencies = [
  "curve25519-dalek 5.0.0",
  "data-encoding",
@@ -2833,7 +2833,7 @@ dependencies = [
 [[package]]
 name = "iroh-dns"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/iroh?rev=53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0#53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0"
+source = "git+https://github.com/dhiway/iroh?rev=c14b9b948e37d4fcc94955901ace9971ef14ed2f#c14b9b948e37d4fcc94955901ace9971ef14ed2f"
 dependencies = [
  "arc-swap",
  "cfg_aliases",
@@ -2920,7 +2920,7 @@ dependencies = [
 [[package]]
 name = "iroh-relay"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/iroh?rev=53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0#53eeba9b1da316c8e6f7d1366ebcbf338f18c9e0"
+source = "git+https://github.com/dhiway/iroh?rev=c14b9b948e37d4fcc94955901ace9971ef14ed2f#c14b9b948e37d4fcc94955901ace9971ef14ed2f"
 dependencies = [
  "blake3",
  "bytes",
@@ -3785,7 +3785,7 @@ dependencies = [
 [[package]]
 name = "noq"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/noq?rev=a651c1353017ab6643ea65880ce390fcd2df547d#a651c1353017ab6643ea65880ce390fcd2df547d"
+source = "git+https://github.com/dhiway/noq?rev=95f5b865476841202c8b6e4daff09271a3afefd7#95f5b865476841202c8b6e4daff09271a3afefd7"
 dependencies = [
  "bytes",
  "cfg_aliases",
@@ -3806,7 +3806,7 @@ dependencies = [
 [[package]]
 name = "noq-proto"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/noq?rev=a651c1353017ab6643ea65880ce390fcd2df547d#a651c1353017ab6643ea65880ce390fcd2df547d"
+source = "git+https://github.com/dhiway/noq?rev=95f5b865476841202c8b6e4daff09271a3afefd7#95f5b865476841202c8b6e4daff09271a3afefd7"
 dependencies = [
  "aes-gcm",
  "bytes",
@@ -3834,7 +3834,7 @@ dependencies = [
 [[package]]
 name = "noq-udp"
 version = "1.5.0"
-source = "git+https://github.com/dhiway/noq?rev=a651c1353017ab6643ea65880ce390fcd2df547d#a651c1353017ab6643ea65880ce390fcd2df547d"
+source = "git+https://github.com/dhiway/noq?rev=95f5b865476841202c8b6e4daff09271a3afefd7#95f5b865476841202c8b6e4daff09271a3afefd7"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -4010,7 +4010,7 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 [[package]]
 name = "origin-protocol"
 version = "0.9.36"
-source = "git+https://github.com/dhiway/origin-protocol?rev=5508eb19f905bf198e4d2602793d853487a7b375#5508eb19f905bf198e4d2602793d853487a7b375"
+source = "git+https://github.com/dhiway/origin-protocol?rev=2e8b574b1215036cfc12e2273fcdf951e6091356#2e8b574b1215036cfc12e2273fcdf951e6091356"
 dependencies = [
  "anyhow",
  "async-channel",
